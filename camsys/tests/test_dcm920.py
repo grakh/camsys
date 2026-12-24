@@ -124,11 +124,11 @@ def test_unknown_motion_is_an_error():
     raise AssertionError('непонятная строка прошла молча')
 
 
-def test_export_writes_npg_for_dcm():
-    """Выбран DCM 920 — в папку пишутся .npg вместо .anc, AEC — .anc."""
+def test_export_writes_anc_for_all_machines():
+    """Все посты пишут программы с расширением .anc — и AEC, и DCM 920."""
     import camsys.post.mtx_anderson  # noqa: F401
     from camsys.post.package_export import PackageExporter
-    for machine, ext in (('AEC_GVM', '.anc'), ('DCM_920', '.npg')):
+    for machine in ('AEC_GVM', 'DCM_920'):
         p = _params()
         p.machine = machine
         ex = PackageExporter(_two_rects(5.0), p)
@@ -136,4 +136,4 @@ def test_export_writes_npg_for_dcm():
         with tempfile.TemporaryDirectory() as d:
             paths = ex.write_files(d, files)
             names = sorted(x.name for x in paths)
-            assert names and all(n.endswith(ext) for n in names), names
+            assert names and all(n.endswith('.anc') for n in names), names

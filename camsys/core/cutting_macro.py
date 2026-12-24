@@ -181,8 +181,9 @@ class CuttingMacroParams:
     # больше этого металла (v1.7.82), мм. 2 мкм — «гуляние больше ±2 мкм
     # — брак».
     corner_residual_tol_mm: float = 0.002
-    # Станок, под который пишутся программы (v1.7.89): 'AEC_GVM' (.anc)
-    # или 'DCM_920' (.npg, перевод из .anc — camsys/post/dcm920.py).
+    # Станок, под который пишутся программы (v1.7.89): 'AEC_GVM' или
+    # 'DCM_920' (перевод из .anc — camsys/post/dcm920.py). Расширение
+    # выходных программ у всех постов — .anc.
     machine: str = 'AEC_GVM'
     # Fix G-code как в Anctor после сборки программ (v1.8.3) и его R_min —
     # «мин. радиус макета», как настройка Anctor fix_rmin_all.

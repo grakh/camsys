@@ -437,7 +437,8 @@ def test_corner_threshold_default_is_tool():
 def test_archive_moves_everything_but_old_in_nc_folder():
     """v1.8.6: в папке программ (…-NC, POSITION) в oldN уходит всё, кроме
     прежних old*: программы, `_orig_fix` Anctor, POSITION, любые другие
-    файлы и папки. В посторонней папке — только .anc/.npg и `_orig_fix`."""
+    файлы и папки. В посторонней папке — только .anc (и устаревшие .npg)
+    и `_orig_fix`."""
     import tempfile
     from pathlib import Path
     from camsys.core.session import CamSession

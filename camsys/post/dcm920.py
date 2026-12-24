@@ -29,7 +29,9 @@ from typing import Dict, Optional, Tuple
 MACHINE_AEC = 'AEC_GVM'
 MACHINE_DCM = 'DCM_920'
 MACHINES = ((MACHINE_AEC, 'AEC GVM'), (MACHINE_DCM, 'DCM 920'))
-DCM_EXT = '.npg'
+# Все посты пишут программы с расширением .anc (единообразно для станка);
+# у DCM 920 меняется только содержимое (формат поста DCM_Engraving_V1_23).
+DCM_EXT = '.anc'
 
 _NUM = r'-?\d+(?:\.\d+)?'
 _LN = re.compile(r'^\s*N?\d+\s?')

@@ -3124,8 +3124,8 @@ class MainWindow(QtWidgets.QMainWindow):
         w_tip.setCurrentText(self._get_default("tip", "0_8"))
         form.addRow("Пятка:", w_tip)
 
-        # Станок (v1.7.89): AEC GVM — .anc, DCM 920 — .npg по посту
-        # DCM_Engraving_V1_23 (перевод тех же программ).
+        # Станок (v1.7.89): AEC GVM и DCM 920 пишут программы .anc;
+        # у DCM 920 содержимое — формат поста DCM_Engraving_V1_23.
         from ..post.dcm920 import MACHINES
         w_machine = QtWidgets.QComboBox()
         for _code, _label in MACHINES:
@@ -3135,7 +3135,7 @@ class MainWindow(QtWidgets.QMainWindow):
         w_machine.setToolTip(
             "Под какой станок писать программы.\n"
             "AEC GVM — .anc (как раньше).\n"
-            "DCM 920 — .npg для стойки HCFA: те же проходы и лиды, "
+            "DCM 920 — .anc для стойки HCFA: те же проходы и лиды, "
             "формат поста DCM_Engraving_V1_23.")
         form.insertRow(0, "Станок:", w_machine)
 
