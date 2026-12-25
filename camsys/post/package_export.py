@@ -1931,11 +1931,21 @@ class PackageExporter:
                 pts = _sample_polypath_points(data[idx][2], chord_err_mm=0.05)
                 polys_cache[idx] = Polygon(pts).buffer(0)
             return polys_cache[idx]
+
+        def _boundary(idx):
+            """Граница контура, а не залитая площадь.
+
+            Иначе нож-рамка (Knife_0), внутри которого лежат остальные ножи,
+            даёт distance(Polygon, Polygon) == 0 со всеми внутренними ножами
+            — это ложное срабатывание: их контуры физически не пересекаются.
+            Проверяем зазор именно между режущими контурами (границами).
+            """
+            return _poly(idx).boundary
         
         violations = []  # (name_i, name_j, distance)
         for i, j in suspect_pairs:
             try:
-                dist = _poly(i).distance(_poly(j))
+                dist = _boundary(i).distance(_boundary(j))
             except Exception:
                 continue
             if dist < required:

@@ -367,6 +367,38 @@ def test_rough_fiducial_drill_at_end():
     assert text.rindex(';211,3') < postsettings
 
 
+def test_tool_fit_check_uses_contour_boundaries_for_nested_knives():
+    """Нож-рамка вокруг остальных не даёт ложного зазора 0.00.
+
+    Раньше проверка считала distance между залитыми полигонами: внешний
+    прямоугольник Knife_0, содержащий остальные ножи, давал distance == 0
+    с каждым внутренним ножом. Зазор фрезы надо считать по границам.
+    """
+    from camsys.core.project import Project, Geometry
+    from camsys.geometry.primitives import Line, Polypath
+    from camsys.post.package_export import PackageExporter
+    from camsys.core.cutting_macro import CuttingMacroParams
+
+    prj = Project(name='FRAME')
+    lay = prj.add_layer('Knife')
+
+    def add_rect(name, x0, y0, w, h):
+        pts = [(x0, y0), (x0 + w, y0), (x0 + w, y0 + h), (x0, y0 + h)]
+        pp = Polypath(segments=[Line(a=pts[i], b=pts[(i + 1) % 4])
+                                for i in range(4)], closed=True)
+        g = Geometry(name=name, polypath=pp, source_layer='Knife')
+        lay.geometries.append(g)
+        prj.add_blade_operation(g.id)
+
+    add_rect('Knife_0', 0.0, 0.0, 100.0, 100.0)   # нож-рамка
+    add_rect('Knife_1', 20.0, 20.0, 10.0, 10.0)   # внутри рамки
+    add_rect('Knife_2', 60.0, 60.0, 10.0, 10.0)
+
+    prj.attributes['lead_mode'] = 0
+    problem = PackageExporter(prj, CuttingMacroParams()).check_tool_fits_layout(0.575)
+    assert problem is None, problem
+
+
 if __name__ == "__main__":
     import inspect
     tests = [(n,f) for n,f in inspect.getmembers(sys.modules[__name__])
