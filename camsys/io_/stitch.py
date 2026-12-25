@@ -277,6 +277,33 @@ def _find_group_rectangles(project, region_bboxes: List[BBox]) -> List[List[int]
     return result
 
 
+def extra_stitch_origin(project, info, region_index: int):
+    """Для региона отдельной сшивки (внутри общего прямоугольника) вернуть
+    её нижний левый репер: (lb_x, lb_y, dist_до_парного_репера) или None.
+
+    Ноль отдельной сшивки — как у обычной сшивки: LB-репер её левого
+    нижнего заказа. Парный репер берётся на той же Y-линии справа.
+    """
+    groups = _find_group_rectangles(project, [r.bbox for r in info.regions])
+    grp = next((g for g in groups if region_index in g), None)
+    if grp is None:
+        return None
+    fid_ids = set()
+    for gi in grp:
+        fid_ids.update(info.regions[gi].fiducial_ids)
+    fids = [f for f in getattr(project, 'fiducials', ()) if f.id in fid_ids]
+    if not fids:
+        return None
+    lb = min(fids, key=lambda f: (round(f.y, 3), round(f.x, 3)))
+    same_y = [f for f in fids
+              if abs(f.y - lb.y) < 0.01 and abs(f.x - lb.x) > 1e-6]
+    dist = None
+    if same_y:
+        other = max(same_y, key=lambda f: abs(f.x - lb.x))
+        dist = abs(other.x - lb.x)
+    return lb.x, lb.y, dist
+
+
 # ─────────────────────────────────────────────────────────────────────
 #  СОПОСТАВЛЕНИЕ НОМЕРОВ И РЕГИОНОВ
 # ─────────────────────────────────────────────────────────────────────

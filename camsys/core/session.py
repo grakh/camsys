@@ -527,6 +527,39 @@ class CamSession:
             shutil.move(str(p), str(old_dir / p.name))
         return str(old_dir)
 
+    def _extra_stitch_transform(self, order_number: Optional[str]):
+        """Трансформ отдельной сшивки на том же листе (правая часть).
+
+        Для основной (левой) сшивки возвращает None — её координаты уже
+        отсчитываются от левого нижнего репера левого заказа. Для региона
+        внутри общего прямоугольника отдельной сшивки — сдвиг к её LB-реперу
+        (без поворота), чтобы основные .anc этой части были как у отдельной
+        сшивки.
+        """
+        stitch = getattr(self, '_stitch_info', None)
+        if not order_number or stitch is None or self.project is None:
+            return None
+        region = stitch.get_region_by_order(order_number)
+        if region is None:
+            return None
+        region_index = None
+        for i, r in enumerate(stitch.regions):
+            if r is region:
+                region_index = i
+                break
+        if region_index is None:
+            return None
+        from ..io_.stitch import extra_stitch_origin
+        from .position import PositionTransform
+        origin = extra_stitch_origin(self.project, stitch, region_index)
+        if origin is None:
+            return None
+        lb_x, lb_y, dist = origin
+        if abs(lb_x) < 0.01 and abs(lb_y) < 0.01:
+            return None  # уже от нуля
+        return PositionTransform(lb_x=lb_x, lb_y=lb_y,
+                                 rotate_cw90=False, dist=dist)
+
     def export_package_auto(self, nc_dir_override: Optional[str] = None,
                             order_number: Optional[str] = None
                             ) -> Dict[str, Any]:
@@ -565,6 +598,11 @@ class CamSession:
         stitch = getattr(self, '_stitch_info', None)
         _saved_filtered: Dict[str, Any] = {}
         _MISSING = object()
+        _grp_t = self._extra_stitch_transform(order_number)
+        _saved_group_dist = None
+        if _grp_t is not None and _grp_t.dist is not None:
+            _saved_group_dist = self.cutting_params.fiducial_distance
+            self.cutting_params.fiducial_distance = _grp_t.dist
         if order_number and stitch is not None:
             region = stitch.get_region_by_order(order_number)
             if region is None:
@@ -605,6 +643,10 @@ class CamSession:
                 raise RuntimeError(
                     "Генератор не вернул ни одного файла. Проверьте, что есть "
                     "активные ножи (галки) и включены типы программ.")
+            if _grp_t is not None:
+                from .position import _transform_anc_text
+                files = {name: _transform_anc_text(content, _grp_t)
+                         for name, content in files.items()}
 
             # 2. Папка NC и архивация старого (только после успешной генерации)
             if nc_dir_override:
@@ -633,6 +675,8 @@ class CamSession:
             return {'dir': str(nc), 'archived': archived, 'written': written,
                     'machinability': _mach, 'warnings': _unfix}
         finally:
+            if _saved_group_dist is not None:
+                self.cutting_params.fiducial_distance = _saved_group_dist
             # Восстанавливаем исходные stitch_filtered_out флаги (если
             # применяли фильтр под order_number). live-состояние UI
             # (какой заказ там активен) не должно измениться.

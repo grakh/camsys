@@ -78,7 +78,38 @@ def test_common_rectangle_marks_group_of_extra_stitch():
     assert st._find_group_rectangles(project, regions) == [[1, 2]]
 
 
+def test_extra_stitch_origin_is_its_lower_left_fiducial():
+    """Ноль отдельной сшивки — её LB-репер, а не глобальный (0,0) листа."""
+    from types import SimpleNamespace
+    import camsys.io_.stitch as st
+
+    def rect_segs(x0, y0, x1, y1):
+        pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+        return [SimpleNamespace(a=pts[i], b=pts[(i + 1) % 4])
+                for i in range(4)]
+
+    geom = SimpleNamespace(is_closed=True,
+                           polypath=SimpleNamespace(segments=rect_segs(150, 0, 250, 200)))
+    layer = SimpleNamespace(name='L-Test', geometries=[geom])
+    fids = [
+        SimpleNamespace(id='a', x=160.0, y=10.0),
+        SimpleNamespace(id='b', x=240.0, y=10.0),
+        SimpleNamespace(id='c', x=160.0, y=200.0),
+        SimpleNamespace(id='d', x=240.0, y=200.0),
+    ]
+    project = SimpleNamespace(layers={'L-Test': layer}, fiducials=fids)
+    regions = [
+        SimpleNamespace(bbox=(0, 0, 100, 100), fiducial_ids=['left1', 'left2']),
+        SimpleNamespace(bbox=(150, 0, 250, 100), fiducial_ids=['a', 'b']),
+        SimpleNamespace(bbox=(150, 100, 250, 200), fiducial_ids=['c', 'd']),
+    ]
+    info = SimpleNamespace(regions=regions)
+    assert st.extra_stitch_origin(project, info, 1) == (160.0, 10.0, 80.0)
+    assert st.extra_stitch_origin(project, info, 0) is None
+
+
 if __name__ == '__main__':
     test_extra_stitch_regions_get_numbers_from_pdf_text()
     test_common_rectangle_marks_group_of_extra_stitch()
+    test_extra_stitch_origin_is_its_lower_left_fiducial()
     print('OK')
