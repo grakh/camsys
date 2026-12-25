@@ -345,6 +345,28 @@ def test_leads_are_real_arcs_not_g12_g13():
         'у выхода пропал маркер G13')
 
 
+def test_rough_fiducial_drill_at_end():
+    """DRILL реперов в черновой (_all_R) идёт в конце — после заточки."""
+    from camsys.tests.test_foreign_breaks import _two_rects, _params
+    from camsys.core.project import Fiducial
+    from camsys.post.package_export import PackageExporter
+    prj = _two_rects(5.0)
+    prj.fiducials = [
+        Fiducial(x=1.0, y=1.0, name='FID1'),
+        Fiducial(x=19.0, y=19.0, name='FID2'),
+    ]
+    files = PackageExporter(prj, _params()).generate(
+        only_stages=('rough_all',))
+    assert files
+    text = next(iter(files.values()))
+    drill_pos = text.index(';210,1')
+    last_postpart = text.rindex('POSTPART')
+    postsettings = text.index(';***** Postsettings')
+    assert drill_pos > last_postpart, 'DRILL должен идти после всех проходов'
+    assert drill_pos < postsettings, 'DRILL должен быть до конца программы'
+    assert text.rindex(';211,3') < postsettings
+
+
 if __name__ == "__main__":
     import inspect
     tests = [(n,f) for n,f in inspect.getmembers(sys.modules[__name__])

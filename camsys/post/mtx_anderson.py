@@ -338,9 +338,45 @@ class MtxAndersonGVM(PostProcessor):
             # (не-excluded) FIDUCIAL_DRILL операций. Каждая per-fiducial 
             # op хранит 1 точку в drill_points — объединяем в единый 
             # список чтобы эмитить как в эталоне (2 репера в одном блоке).
+            # Выводим DRILL в КОНЦЕ SHAPE — после всех проходов заточки.
             fid_ops = [o for o in ops 
                        if o.enabled and o.kind == OperationKind.FIDUCIAL_DRILL
                        and not o.attributes.get('excluded', False)]
+            for op in ops:
+                if not op.enabled:
+                    continue
+                # Отдельные FIDUCIAL_DRILL операции выводятся ниже, после
+                # всех проходов заточки, — пропускаем в основном цикле.
+                if op.kind == OperationKind.FIDUCIAL_DRILL:
+                    continue
+                for tp in op.toolpaths:
+                    if not tp.visible:
+                        continue
+                    if _on_part is not None:
+                        try:
+                            _on_part(_parts_done[0], _parts_total,
+                                     getattr(op, 'name', ''))
+                        except Exception:
+                            pass
+                        _parts_done[0] += 1
+                    # Разрыв у соседнего лезвия (v1.7.79): проход — куски
+                    _brs = (op.attributes.get('foreign_breaks', {})
+                            .get(tp.side.name)
+                            if op.kind == OperationKind.BLADE_FORMING
+                            else None)
+                    for _pi in (range(len(_brs)) if _brs else (None,)):
+                        part_num += 1
+                        _ln0 = line_no
+                        line_no = self._emit_toolpath(
+                            out, project, op, tp,
+                            shape_num=shape_num, part_num=part_num,
+                            line_no=line_no, options=options,
+                            piece_index=_pi,
+                        )
+                        if line_no == _ln0:
+                            part_num -= 1
+
+            # DRILL реперов — в конце программы, после заточки.
             if fid_ops:
                 combined_points = []
                 combined_depth = 0.1
@@ -373,40 +409,6 @@ class MtxAndersonGVM(PostProcessor):
                     }
                     line_no = self._emit_fiducial_drill(
                         out, virt, line_no, options)
-            
-            for op in ops:
-                if not op.enabled:
-                    continue
-                # Отдельные FIDUCIAL_DRILL операции уже обработаны выше 
-                # общим блоком — пропускаем в основном цикле.
-                if op.kind == OperationKind.FIDUCIAL_DRILL:
-                    continue
-                for tp in op.toolpaths:
-                    if not tp.visible:
-                        continue
-                    if _on_part is not None:
-                        try:
-                            _on_part(_parts_done[0], _parts_total,
-                                     getattr(op, 'name', ''))
-                        except Exception:
-                            pass
-                        _parts_done[0] += 1
-                    # Разрыв у соседнего лезвия (v1.7.79): проход — куски
-                    _brs = (op.attributes.get('foreign_breaks', {})
-                            .get(tp.side.name)
-                            if op.kind == OperationKind.BLADE_FORMING
-                            else None)
-                    for _pi in (range(len(_brs)) if _brs else (None,)):
-                        part_num += 1
-                        _ln0 = line_no
-                        line_no = self._emit_toolpath(
-                            out, project, op, tp,
-                            shape_num=shape_num, part_num=part_num,
-                            line_no=line_no, options=options,
-                            piece_index=_pi,
-                        )
-                        if line_no == _ln0:
-                            part_num -= 1
         
         # ── 6. Концовка ──
         w(f"N{line_no} ;")
