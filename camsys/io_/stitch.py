@@ -227,6 +227,56 @@ def _detect_regions_from_namber(namber_layer) -> List[BBox]:
     return regions
 
 
+def _find_group_rectangles(project, region_bboxes: List[BBox]) -> List[List[int]]:
+    """Находит общие прямоугольники, объединяющие регионы в отдельную сшивку.
+
+    На одном листе может лежать несколько сшивок. Заказы отдельной сшивки
+    (например, дубли срочных с другой сшивки) обведены общим большим
+    прямоугольником на одном слое. Возвращает списки индексов регионов,
+    целиком лежащих внутри таких прямоугольников.
+    """
+    if not project or not region_bboxes:
+        return []
+    result: List[List[int]] = []
+    seen = set()
+    for layer in project.layers.values():
+        for g in getattr(layer, 'geometries', ()):
+            pp = getattr(g, 'polypath', None)
+            if not getattr(g, 'is_closed', False) or pp is None:
+                continue
+            segs = getattr(pp, 'segments', ())
+            if len(segs) != 4:
+                continue
+            xs, ys = [], []
+            axis_rect = True
+            for s in segs:
+                try:
+                    a, b = s.a, s.b
+                except AttributeError:
+                    axis_rect = False
+                    break
+                if abs(a[0] - b[0]) > 1e-6 and abs(a[1] - b[1]) > 1e-6:
+                    axis_rect = False
+                    break
+                xs.extend((a[0], b[0]))
+                ys.extend((a[1], b[1]))
+            if not axis_rect:
+                continue
+            x0, x1 = min(xs), max(xs)
+            y0, y1 = min(ys), max(ys)
+            inside = [i for i, (bx0, by0, bx1, by1) in enumerate(region_bboxes)
+                      if x0 - 1e-6 <= bx0 and bx1 <= x1 + 1e-6
+                      and y0 - 1e-6 <= by0 and by1 <= y1 + 1e-6]
+            # Общий прямоугольник отдельной сшивки охватывает несколько
+            # регионов, но не весь лист целиком.
+            if 2 <= len(inside) < len(region_bboxes):
+                key = tuple(inside)
+                if key not in seen:
+                    seen.add(key)
+                    result.append(inside)
+    return result
+
+
 # ─────────────────────────────────────────────────────────────────────
 #  СОПОСТАВЛЕНИЕ НОМЕРОВ И РЕГИОНОВ
 # ─────────────────────────────────────────────────────────────────────
@@ -437,6 +487,27 @@ def analyze_stitch(ai_path: Path, project) -> Optional[StitchInfo]:
             scale, page_size[1],
             filename_orders=list(info.orders or [])
         )
+        # На одном листе бывает не одна сшивка: справа лежит отдельная
+        # (например, дубли срочных заказов из другой сшивки), её заказы
+        # обведены общим большим прямоугольником на одном слое. Номера из
+        # имени относятся только к основной (левой) сшивке; регионы
+        # отдельной сшивки получают номера по своим подписям в PDF-тексте.
+        if confirmed and len(matches) < len(region_bboxes):
+            extra_orders = sorted(all_candidates - _fname_orders)
+            if extra_orders:
+                group_lists = _find_group_rectangles(project, region_bboxes)
+                grouped = {i for grp in group_lists for i in grp}
+                leftover_idx = [i for i in range(len(region_bboxes))
+                                if i not in matches
+                                and (not grouped or i in grouped)]
+                leftover_bboxes = [region_bboxes[i] for i in leftover_idx]
+                if leftover_bboxes:
+                    extra_matches = _match_orders_to_regions(
+                        leftover_bboxes, text_items, extra_orders,
+                        scale, page_size[1], filename_orders=None
+                    )
+                    for local_idx, order_num in extra_matches.items():
+                        matches[leftover_idx[local_idx]] = order_num
         for region_idx, order_num in matches.items():
             info.regions[region_idx].order_number = order_num
 
